@@ -50,8 +50,13 @@ resource "aws_instance" "server" {
     volume_type = "gp3"
     encrypted   = true
   }
-
+  
   tags = { Name = "${var.prefix}-k3s-server" }
+
+  
+  lifecycle {
+    ignore_changes = [ami]
+  }
 }
 
 resource "aws_eip_association" "server" {
@@ -88,6 +93,11 @@ resource "aws_instance" "agent" {
   }
 
   tags = { Name = "${var.prefix}-k3s-agent" }
+
+  
+  lifecycle {
+    ignore_changes = [ami]
+  }
 
   depends_on = [aws_nat_gateway.main, aws_route_table_association.private]
 }
