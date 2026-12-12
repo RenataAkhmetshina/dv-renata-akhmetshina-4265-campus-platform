@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+exec > >(tee -a /var/log/${prefix}-bootstrap.log) 2>&1
+
+hostnamectl set-hostname ${prefix}-agent
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -y
+apt-get install -y curl
+
+until curl -ksf https://${server_ip}:6443/ping >/dev/null; do
+  sleep 10
+done
+
+curl -sfL https://get.k3s.io | INSTALL_K3S_CHANNEL='${k3s_channel}' K3S_URL='https://${server_ip}:6443' K3S_TOKEN='${k3s_token}' sh -s - agent \
+  --node-name ${prefix}-agent \
+  --node-label tier=private
+
+touch /var/lib/${prefix}-bootstrap-done
