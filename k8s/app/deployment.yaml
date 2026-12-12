@@ -1,0 +1,103 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dv-renata-akhmetshina-4265-app
+  labels:
+    app.kubernetes.io/name: dv-renata-akhmetshina-4265-app
+    app.kubernetes.io/part-of: movie-nights
+spec:
+  replicas: 2
+  revisionHistoryLimit: 10
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: dv-renata-akhmetshina-4265-app
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: dv-renata-akhmetshina-4265-app
+        app.kubernetes.io/part-of: movie-nights
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      imagePullSecrets:
+        - name: dv-renata-akhmetshina-4265-ecr-pull
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: dv-renata-akhmetshina-4265-app
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: movie-nights-app
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: dv-renata-akhmetshina-4265-app-config
+            - configMapRef:
+                name: dv-renata-akhmetshina-4265-app-release
+          env:
+            - name: SECRET_KEY_FILE
+              value: /run/secrets/app/SECRET_KEY
+            - name: DB_PASSWORD_FILE
+              value: /run/secrets/app/DB_PASSWORD
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 2
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: secrets
+              mountPath: /run/secrets/app
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            - name: data
+              mountPath: /app/data
+      volumes:
+        - name: secrets
+          secret:
+            secretName: dv-renata-akhmetshina-4265-app-secrets
+        - name: tmp
+          emptyDir: {}
+        - name: data
+          emptyDir: {}
