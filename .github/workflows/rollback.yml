@@ -1,0 +1,32 @@
+name: rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag to roll back to (semver like v1.1.0 or a git SHA)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  PREFIX: dv-renata-akhmetshina-4265
+  AWS_REGION: us-east-1
+  KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+jobs:
+  rollback:
+    runs-on: [self-hosted, dv-renata-akhmetshina-4265]
+    environment: prod
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show the history before the rollback
+        run: kubectl -n "$PREFIX" rollout history deployment "$PREFIX-app"
+      - name: Deploy the previous tag
+        run: ops/deploy.sh "${{ inputs.tag }}" http://127.0.0.1
