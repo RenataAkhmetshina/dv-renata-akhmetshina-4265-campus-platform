@@ -18,3 +18,7 @@ data/
 # keys
 *.pem
 *.key
+*.dump
+kubeconfig*
+*.kubeconfig
+.terraform.lock.hcl.bak

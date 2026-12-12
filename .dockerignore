@@ -14,3 +14,10 @@ deploy
 *.md
 Makefile
 compose.yaml
+infra
+k8s
+ops
+monitoring
+docs
+.trivyignore
+.gitleaks.toml
