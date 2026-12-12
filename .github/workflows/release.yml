@@ -1,0 +1,60 @@
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  PREFIX: dv-renata-akhmetshina-4265
+  AWS_REGION: us-east-1
+  KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+jobs:
+  deploy-prod:
+    runs-on: [self-hosted, dv-renata-akhmetshina-4265]
+    environment:
+      name: prod
+      url: ${{ vars.APP_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag the SHA image with the semver tag (no rebuild)
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse --short=7 HEAD)
+          tag=${GITHUB_REF_NAME}
+          registry=$(aws sts get-caller-identity --query Account --output text).dkr.ecr.$AWS_REGION.amazonaws.com
+          if ! aws ecr describe-images --repository-name "$PREFIX-app" --image-ids imageTag="$sha" >/dev/null 2>&1; then
+            aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$registry"
+            docker build -t "$registry/$PREFIX-app:$sha" .
+            docker push "$registry/$PREFIX-app:$sha"
+          fi
+          if aws ecr describe-images --repository-name "$PREFIX-app" --image-ids imageTag="$tag" >/dev/null 2>&1; then
+            echo "$tag already exists in ECR"
+          else
+            manifest=$(aws ecr batch-get-image --repository-name "$PREFIX-app" --image-ids imageTag="$sha" \
+              --query 'images[0].imageManifest' --output text)
+            aws ecr put-image --repository-name "$PREFIX-app" --image-tag "$tag" --image-manifest "$manifest" >/dev/null
+          fi
+          aws ecr describe-images --repository-name "$PREFIX-app" --image-ids imageTag="$tag" \
+            --query 'imageDetails[0].{digest:imageDigest,tags:imageTags}'
+      - name: Deploy the release
+        env:
+          GIT_SHA: ${{ github.sha }}
+        run: ops/deploy.sh "${GITHUB_REF_NAME}" http://127.0.0.1
+
+  github-release:
+    needs: deploy-prod
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
