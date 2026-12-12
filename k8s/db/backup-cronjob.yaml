@@ -1,0 +1,100 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: dv-renata-akhmetshina-4265-db-backup
+  labels:
+    app.kubernetes.io/name: dv-renata-akhmetshina-4265-db-backup
+spec:
+  schedule: "21 3 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: dv-renata-akhmetshina-4265-db-backup
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            - name: dump
+              image: postgres:18.1
+              command: ["bash", "/ops/backup.sh", "dump", "/backup"]
+              env:
+                - name: PGHOST
+                  value: dv-renata-akhmetshina-4265-postgres
+                - name: PGUSER
+                  value: postgres
+                - name: PGDATABASE
+                  value: campus
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: dv-renata-akhmetshina-4265-db-secrets
+                      key: POSTGRES_PASSWORD
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 500m
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: ops
+                  mountPath: /ops
+                - name: backup
+                  mountPath: /backup
+          containers:
+            - name: upload
+              image: amazon/aws-cli:2.27.0
+              command: ["bash", "/ops/backup.sh", "upload", "/backup"]
+              env:
+                - name: BACKUP_BUCKET
+                  value: dv-renata-akhmetshina-4265-backups
+                - name: AWS_DEFAULT_REGION
+                  value: us-east-1
+                - name: HOME
+                  value: /tmp
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 500m
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: ops
+                  mountPath: /ops
+                - name: backup
+                  mountPath: /backup
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: ops
+              configMap:
+                name: dv-renata-akhmetshina-4265-ops-scripts
+                defaultMode: 0555
+            - name: backup
+              emptyDir: {}
+            - name: tmp
+              emptyDir: {}

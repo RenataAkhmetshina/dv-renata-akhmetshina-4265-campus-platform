@@ -1,0 +1,11 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: dv-renata-akhmetshina-4265-postgres
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: dv-renata-akhmetshina-4265-postgres
+  endpoints:
+    - port: metrics
+      interval: 30s
