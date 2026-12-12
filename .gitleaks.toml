@@ -1,0 +1,12 @@
+title = "dv-renata-akhmetshina-4265 gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Template placeholders and example passwords used by tests and the password-policy check"
+paths = [
+  '''^\.env\.example$''',
+  '''^tests/''',
+  '''^ops/check-password-policy\.sh$''',
+]
