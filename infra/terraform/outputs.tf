@@ -43,12 +43,12 @@ output "ecr_repository_url" {
 
 output "backup_bucket" {
   description = "S3 bucket for PostgreSQL backups"
-  value       = aws_s3_bucket.backups.bucket
+  value       = local.backup_bucket
 }
 
 output "files_bucket" {
   description = "S3 bucket for attachments"
-  value       = aws_s3_bucket.files.bucket
+  value       = local.files_bucket
 }
 
 output "secret_names" {
