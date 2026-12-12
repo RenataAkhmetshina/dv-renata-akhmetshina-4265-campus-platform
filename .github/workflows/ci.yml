@@ -84,7 +84,6 @@ jobs:
           done
 
   terraform:
-    if: hashFiles('infra/terraform/*.tf') != ''
     runs-on: ubuntu-latest
     defaults:
       run:
