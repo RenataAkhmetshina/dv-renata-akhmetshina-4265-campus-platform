@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+exec > >(tee -a /var/log/${prefix}-bootstrap.log) 2>&1
+
+hostnamectl set-hostname ${prefix}-server
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -y
+apt-get install -y curl jq unzip git postgresql-client
+snap install aws-cli --classic
+
+curl -fsSL https://get.docker.com | sh
+usermod -aG docker ubuntu
+
+curl -sfL https://get.k3s.io | INSTALL_K3S_CHANNEL='${k3s_channel}' K3S_TOKEN='${k3s_token}' sh -s - server \
+  --node-name ${prefix}-server \
+  --node-label tier=public \
+  --tls-san ${public_ip} \
+  --write-kubeconfig-mode 644
+
+curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+
+echo 'export KUBECONFIG=/etc/rancher/k3s/k3s.yaml' > /etc/profile.d/k3s.sh
+touch /var/lib/${prefix}-bootstrap-done
