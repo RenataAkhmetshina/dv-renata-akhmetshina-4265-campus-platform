@@ -68,6 +68,13 @@ def test_password_checker(client):
     assert check_password("Short1!", min_length=12)["rules"]["min_length"] is False
 
 
+def test_password_policy_variant():
+    assert check_password("MovieNight2026Popcorn", min_length=16, require_symbol=False)["ok"] is True
+    assert check_password("Popcorn2026", min_length=16, require_symbol=False)["ok"] is False
+    assert check_password("movienight2026popcorn", min_length=16, require_symbol=False)["ok"] is False
+    assert "has_symbol" not in check_password("MovieNight2026Popcorn", 16, require_symbol=False)["rules"]
+
+
 def test_secret_key_required(monkeypatch):
     monkeypatch.setenv("DB_URL", "sqlite://")
     monkeypatch.setenv("SECRET_KEY", "too-short")
