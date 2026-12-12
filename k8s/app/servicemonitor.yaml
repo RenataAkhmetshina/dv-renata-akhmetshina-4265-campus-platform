@@ -1,0 +1,12 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: dv-renata-akhmetshina-4265-app
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: dv-renata-akhmetshina-4265-app
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

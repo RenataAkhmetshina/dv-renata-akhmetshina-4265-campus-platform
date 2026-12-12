@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dv-renata-akhmetshina-4265-app-config
+data:
+  APP_NAME: Movie nights
+  APP_OWNER: Renata Akhmetshina
+  DB_URL: postgresql+psycopg://app_rw:${DB_PASSWORD}@dv-renata-akhmetshina-4265-postgres:5432/campus
+  STORAGE_BACKEND: s3
+  BUCKET: dv-renata-akhmetshina-4265-files
+  AWS_DEFAULT_REGION: us-east-1
+  LOG_LEVEL: INFO
+  LOG_FORMAT: json
+  PASSWORD_MIN_LENGTH: "16"
+  PASSWORD_REQUIRE_SYMBOL: "false"
