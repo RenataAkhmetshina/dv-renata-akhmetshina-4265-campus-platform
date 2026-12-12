@@ -1,0 +1,87 @@
+fullnameOverride: dv-renata-akhmetshina-4265-kps
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        memory: 128Mi
+prometheus:
+  prometheusSpec:
+    retention: 5d
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        memory: 1Gi
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 5Gi
+prometheusOperator:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+kube-state-metrics:
+  fullnameOverride: dv-renata-akhmetshina-4265-kube-state-metrics
+prometheus-node-exporter:
+  fullnameOverride: dv-renata-akhmetshina-4265-node-exporter
+grafana:
+  fullnameOverride: dv-renata-akhmetshina-4265-grafana
+  admin:
+    existingSecret: dv-renata-akhmetshina-4265-grafana-secrets
+    userKey: admin-user
+    passwordKey: admin-password
+  envValueFrom:
+    PG_RO_PASSWORD:
+      secretKeyRef:
+        name: dv-renata-akhmetshina-4265-grafana-secrets
+        key: PG_RO_PASSWORD
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 384Mi
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      searchNamespace: ALL
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://dv-renata-akhmetshina-4265-loki.dv-renata-akhmetshina-4265-logging.svc.cluster.local:3100
+    - name: PostgreSQL (app_ro)
+      uid: postgres
+      type: grafana-postgresql-datasource
+      access: proxy
+      url: dv-renata-akhmetshina-4265-postgres.dv-renata-akhmetshina-4265.svc.cluster.local:5432
+      user: app_ro
+      jsonData:
+        database: campus
+        sslmode: disable
+      secureJsonData:
+        password: ${PG_RO_PASSWORD}

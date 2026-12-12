@@ -4,9 +4,12 @@ title = "dv-renata-akhmetshina-4265 gitleaks config"
 useDefault = true
 
 [allowlist]
-description = "Template placeholders and example passwords used by tests and the password-policy check"
+description = "Template placeholders, example passwords used by tests and the password-policy check, Kubernetes Secret names"
 paths = [
   '''^\.env\.example$''',
   '''^tests/''',
   '''^ops/check-password-policy\.sh$''',
+]
+regexes = [
+  '''^dv-renata-akhmetshina-4265-[a-z0-9-]+-secrets$''',
 ]

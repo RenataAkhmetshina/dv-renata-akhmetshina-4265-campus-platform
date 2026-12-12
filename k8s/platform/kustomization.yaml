@@ -3,3 +3,6 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - cluster-secret-store.yaml
+  - traefik-config.yaml
+  - grafana-externalsecret.yaml
+  - prometheus-rules.yaml

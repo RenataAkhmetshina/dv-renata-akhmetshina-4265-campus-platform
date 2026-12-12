@@ -1,0 +1,45 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: dv-renata-akhmetshina-4265-alerts
+  namespace: dv-renata-akhmetshina-4265-monitoring
+spec:
+  groups:
+    - name: dv-renata-akhmetshina-4265-app
+      rules:
+        - alert: MovieNightsHighErrorRate
+          expr: |
+            100 * sum(rate(http_requests_total{namespace="dv-renata-akhmetshina-4265",status=~"5.."}[5m]))
+              / clamp_min(sum(rate(http_requests_total{namespace="dv-renata-akhmetshina-4265",route!="/metrics"}[5m])), 1e-9) > 1
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: 5xx error rate is above 1%
+            description: "Error rate is {{ $value | printf \"%.2f\" }}% (threshold alert_error_rate_pct = 1%)."
+        - alert: MovieNightsHighLatencyP95
+          expr: |
+            1000 * histogram_quantile(0.95,
+              sum by (le) (rate(http_request_duration_seconds_bucket{namespace="dv-renata-akhmetshina-4265",route!="/metrics"}[5m]))) > 500
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: p95 latency is above 500 ms
+            description: "p95 latency is {{ $value | printf \"%.0f\" }} ms (threshold alert_p95_ms = 500 ms)."
+        - alert: MovieNightsPostgresDown
+          expr: max(pg_up{namespace="dv-renata-akhmetshina-4265"}) < 1 or absent(pg_up{namespace="dv-renata-akhmetshina-4265"})
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: PostgreSQL is down
+            description: The postgres exporter cannot reach the database.
+        - alert: MovieNightsPodRestarting
+          expr: increase(kube_pod_container_status_restarts_total{namespace="dv-renata-akhmetshina-4265"}[15m]) > 3
+          for: 0m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pod {{ $labels.pod }} is restarting"
+            description: "{{ $labels.container }} restarted more than 3 times in 15 minutes."
