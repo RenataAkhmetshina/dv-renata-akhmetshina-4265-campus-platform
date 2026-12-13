@@ -1,0 +1,11 @@
+NAME                            	NAMESPACE                            	REVISION	UPDATED                                	STATUS  	CHART                        	APP VERSION
+dv-renata-akhmetshina-4265-alloy	dv-renata-akhmetshina-4265-logging   	1       	2026-12-13 21:24:00.686141948 +0500 +05	deployed	alloy-1.16.1                 	v1.22.1    
+dv-renata-akhmetshina-4265-eso  	dv-renata-akhmetshina-4265-eso       	1       	2026-12-13 21:20:15.194520057 +0500 +05	deployed	external-secrets-2.15.0      	v2.15.0    
+dv-renata-akhmetshina-4265-kps  	dv-renata-akhmetshina-4265-monitoring	1       	2026-12-13 21:22:14.640937899 +0500 +05	deployed	kube-prometheus-stack-96.2.1 	v0.95.2    
+dv-renata-akhmetshina-4265-loki 	dv-renata-akhmetshina-4265-logging   	1       	2026-12-13 21:23:49.675538546 +0500 +05	deployed	loki-7.7.0                   	3.6.20     
+gateway-api-crd                 	kube-system                          	1       	2026-12-13 16:12:58.952377965 +0000 UTC	deployed	gateway-api-crd-1.7.1        	v1.7.0     
+traefik                         	kube-system                          	2       	2026-12-13 16:24:45.352065015 +0000 UTC	deployed	traefik-42.4.101+up42.4.1    	v3.7.19    
+traefik-crd                     	kube-system                          	1       	2026-12-13 16:12:58.914561557 +0000 UTC	deployed	traefik-crd-41.6.101+up42.4.1	v3.7.1     
+Client Version: v1.37.4
+Kustomize Version: v5.8.1
+Server Version: v1.37.3+k3s1
