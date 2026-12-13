@@ -5,7 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
-## [1.0.0] - YYYY-MM-DD
+## [1.0.0] - 2026-12-13
 ### Added
 - Prometheus alert rules (error rate > 1 %, p95 > 500 ms, PostgreSQL down, pod restarts), Grafana dashboard.
 - Loki + Alloy logging with 7-day retention, Traefik JSON access logs with `X-Request-Id`.
