@@ -2,7 +2,7 @@
 
 > **CSS4003 DevOps 2 — Final Project (Narxoz University).** Built from the
 > [campus-app template](https://github.com/weeebdev-edu/css4003-final-project).
-> Owner: **Renata Akhmetshina**. Track: **AWS Academy Learner Lab** (us-east-1).
+> Owner: **Renata Akhmetshina (S23070342)**. Track: **AWS Academy Learner Lab** (us-east-1).
 
 **Movie nights** is a small service for planning movie evenings in the dorm:
 every *item* is one movie night (title = the movie, description = when, where
