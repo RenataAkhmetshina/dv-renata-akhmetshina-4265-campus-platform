@@ -12,7 +12,7 @@ cluster on EC2, a self-hosted PostgreSQL with roles and backups, secrets from
 AWS Secrets Manager, CI/CD with security gates, monitoring and central logs.
 
 - Live URL: http://52.45.29.108/ (see `terraform output app_url`)
-- Demo video: `<link to the 3–5 min video>`
+- Demo video: https://drive.google.com/file/d/1Jj6z_BOSW2FwDU_ICB5iXO1Z5gKGF3h3/view?usp=sharing
 - Grafana: `kubectl -n dv-renata-akhmetshina-4265-monitoring port-forward svc/dv-renata-akhmetshina-4265-grafana 3000:80` → http://localhost:3000
 - Report: `<link to REPORT.pdf>`
 
