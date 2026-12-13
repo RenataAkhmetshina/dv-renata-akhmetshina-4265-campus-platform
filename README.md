@@ -1,131 +1,174 @@
-# campus-app — final project template
+# Movie nights — dv-renata-akhmetshina-4265
 
-> **CSS4003 DevOps 2 — Final Project template (Narxoz University).** Click **“Use this template”** to create your own public repo.
-> Assignment: [final-project.pdf](https://weeebdev-edu.github.io/css4003/pdfs/final-project.pdf) · Rubric: [final-project-rubric.pdf](https://weeebdev-edu.github.io/css4003/pdfs/final-project-rubric.pdf) · Report template: [final-project-report-template.pdf](https://weeebdev-edu.github.io/css4003/pdfs/final-project-report-template.pdf) · Free tier guide: [free-tier-guide.pdf](https://weeebdev-edu.github.io/css4003/pdfs/free-tier-guide.pdf)
+> **CSS4003 DevOps 2 — Final Project (Narxoz University).** Built from the
+> [campus-app template](https://github.com/weeebdev-edu/css4003-final-project).
+> Owner: **Renata Akhmetshina**. Track: **AWS Academy Learner Lab** (us-east-1).
 
+**Movie nights** is a small service for planning movie evenings in the dorm:
+every *item* is one movie night (title = the movie, description = when, where
+and who brings the snacks). The app is the template's FastAPI service; this
+repository adds everything needed to run it in production: Terraform, a k3s
+cluster on EC2, a self-hosted PostgreSQL with roles and backups, secrets from
+AWS Secrets Manager, CI/CD with security gates, monitoring and central logs.
 
-A small, production-shaped web service that you **deploy and operate** for your
-final project. The app is done for you, already observable and configurable.
-Your job is everything around it: infrastructure, containers, orchestration,
-CI/CD, secrets, monitoring, logging, security and the database.
+- Live URL: http://52.45.29.108/ (see `terraform output app_url`)
+- Demo video: `<link to the 3–5 min video>`
+- Grafana: `kubectl -n dv-renata-akhmetshina-4265-monitoring port-forward svc/dv-renata-akhmetshina-4265-grafana 3000:80` → http://localhost:3000
+- Report: `<link to REPORT.pdf>`
 
-Click **Use this template** to create your own repository (public, so it works
-as a portfolio). Read your course's final-project assignment for the exact
-requirements and your personal variant.
+## My variant
 
-## What the app does
+| Field | Value | Where it is applied |
+|---|---|---|
+| theme | Movie nights | `APP_NAME` in `k8s/app/configmap.yaml`, `.env.example`, `ops/seed-data.sh`, this README |
+| resource_prefix | `dv-renata-akhmetshina-4265` | every name in `infra/terraform/*.tf`, `k8s/**`, `k8s/helm/*.yaml` |
+| vpc_cidr | `10.134.0.0/16` | `infra/terraform/variables.tf` (public `10.134.1.0/24`, private `10.134.11.0/24`) |
+| db_engine | postgresql (self-hosted) | `k8s/db/statefulset.yaml` (PostgreSQL 18 StatefulSet + PVC) |
+| clickhouse_required | no | — |
+| cluster | k3s-2-nodes | `infra/terraform/compute.tf` (server in public, agent in private subnet) |
+| logging_stack | loki-alloy | `k8s/helm/loki.yaml`, `k8s/helm/alloy.yaml` |
+| password_min_length | 16 | `passwordcheck.min_password_length=16` in `k8s/db/statefulset.yaml`, `PASSWORD_MIN_LENGTH` in `k8s/app/configmap.yaml`, CI job `password-policy` |
+| password_require_symbol | no | `PASSWORD_REQUIRE_SYMBOL=false` (app + CI) |
+| hpa_cpu_target | 50 % | `k8s/app/hpa.yaml` |
+| alert_error_rate_pct | 1 % | `k8s/platform/prometheus-rules.yaml` (`MovieNightsHighErrorRate`) |
+| alert_p95_ms | 500 ms | `k8s/platform/prometheus-rules.yaml` (`MovieNightsHighLatencyP95`) |
+| backup_cron_utc | `21 3 * * *` | `k8s/db/backup-cronjob.yaml` |
+| backup_retention_days | 7 | `infra/terraform/storage.tf` (S3 lifecycle on `dv-renata-akhmetshina-4265-backups`) |
 
-- Stores **items** (title, description) in a relational database:
-  **PostgreSQL** or **MySQL**.
-- Stores **attachments** in object storage: a local folder, **Amazon S3** or
-  **Google Cloud Storage**.
-- Optionally records every write as an event in **ClickHouse** (analytics).
-- Exposes **health checks**, **Prometheus metrics** and **JSON logs**.
-- Has a **password policy checker** you can use in your security checks.
+## Architecture
 
-## Run it locally (5 minutes)
+```mermaid
+flowchart LR
+  user([Users]) -->|HTTP :80| eip[Elastic IP]
+  dev([Developer]) -->|git push / PR| gh[GitHub Actions]
 
-You need Docker with Compose.
+  subgraph aws[AWS us-east-1 · VPC 10.134.0.0/16]
+    subgraph pub[Public subnet 10.134.1.0/24]
+      eip --> server[EC2 k3s server<br/>Traefik ingress<br/>self-hosted runner]
+      nat[NAT gateway]
+    end
+    subgraph priv[Private subnet 10.134.11.0/24]
+      agent[EC2 k3s agent]
+    end
+    server <-->|cluster traffic| agent
+    agent -->|egress| nat
+  end
 
-```bash
-cp .env.example .env            # edit the values; never commit .env
-docker compose up --build       # app + PostgreSQL
-curl localhost:8000/readyz      # {"ready":true,...}
-curl -X POST localhost:8000/api/items -H 'content-type: application/json' -d '{"title":"hello"}'
+  subgraph k8s[k3s cluster]
+    ing[Ingress] --> svc[Service] --> pods[App Deployment<br/>2–6 pods, HPA 50%]
+    pods --> pg[(PostgreSQL 18<br/>StatefulSet + PVC<br/>on the private node)]
+    cron[CronJob 21 3 * * *] -->|pg_dump| pg
+    eso[External Secrets Operator] -->|K8s Secrets| pods
+    prom[Prometheus + Alertmanager] -->|scrape| pods
+    prom -->|scrape| pg
+    alloy[Alloy] -->|pod logs| loki[Loki 7d]
+    graf[Grafana] --> prom
+    graf --> loki
+  end
+
+  server -.runs.- k8s
+  ecr[(ECR<br/>SHA + semver tags)] -->|pull| pods
+  sm[(Secrets Manager)] --> eso
+  cron -->|upload| s3b[(S3 backups<br/>expire after 7 days)]
+  pods -->|attachments| s3f[(S3 files)]
+  gh -->|PR: lint, tests, gitleaks, Trivy, pip-audit, IaC, password policy| gh
+  gh -->|main / tag v*| server
 ```
 
-Other local setups:
+Public: only the Elastic IP of the k3s server, ports 80/443 (SSH and 6443 only
+from my IP). Private: the agent node, PostgreSQL, Prometheus, Grafana, Loki.
+No node and no pod has cloud keys: everything uses `LabInstanceProfile`
+through IMDSv2.
 
-```bash
-# MySQL instead of PostgreSQL: switch DB_URL in .env to the mysql line, then
-docker compose --profile mysql up --build
-# ClickHouse analytics: uncomment CLICKHOUSE_URL in .env, then
-docker compose --profile clickhouse up --build
-# Prometheus (:9090) + Grafana (:3000, admin / GRAFANA_ADMIN_PASSWORD) with a ready dashboard
-docker compose --profile monitoring up --build
-# Port already taken on your machine? APP_PORT=8080 GRAFANA_PORT=3300 docker compose ...
+## Repository layout
+
+```
+app/                    the service (template) + app/sql/postgres_roles.sql, postgres_schema.sql
+infra/terraform/        VPC, subnets, NAT, security groups, 2 EC2 + k3s user data, ECR, S3, Secrets Manager
+k8s/platform/           namespace, ClusterSecretStore, Traefik access logs, Grafana secret, alert rules
+k8s/db/                 PostgreSQL StatefulSet, exporter, init Job (roles), backup CronJob
+k8s/app/                Deployment, Service, Ingress, HPA, PDB, ConfigMap, ExternalSecrets, ServiceMonitor
+k8s/helm/               values for External Secrets, kube-prometheus-stack, Loki, Alloy
+monitoring/dashboards/  Grafana dashboard JSON (RED, pods, nodes, DB, logs)
+ops/                    backup, restore, healthcheck, deploy, bootstrap, secrets, rotation scripts
+.github/workflows/      ci (PR gates), cd (main → SHA), release (tag → prod with approval), rollback
+docs/adr/               architecture decisions
 ```
 
-Run the tests and the linter without Docker:
+## Deploy from zero
+
+Prerequisites: AWS CLI with Learner Lab credentials, Terraform ≥ 1.10,
+kubectl, helm, jq, the `labsuser.pem` key from Learner Lab.
 
 ```bash
+ops/create-buckets.sh                             # S3 buckets (Learner Lab blocks aws_s3_bucket in Terraform)
+cd infra/terraform
+cp terraform.tfvars.example terraform.tfvars     # put your IP: curl -s https://checkip.amazonaws.com
+terraform init && terraform apply
+cd ../..
+ops/init-secrets.sh                               # random values into Secrets Manager
+ops/get-kubeconfig.sh "$(terraform -chdir=infra/terraform output -raw server_public_ip)"
+export KUBECONFIG=~/.kube/dv-renata-akhmetshina-4265.yaml
+ops/bootstrap-cluster.sh                          # ESO, Prometheus/Grafana, Loki, Alloy
+```
+
+Then register the self-hosted runner on the server (Settings → Actions →
+Runners) with the label `dv-renata-akhmetshina-4265` and merge to `main`: the
+`cd` workflow builds the image, pushes `<sha>` to ECR and runs
+`ops/deploy.sh <sha>`. A tag `vX.Y.Z` runs `release` (approval in the `prod`
+environment) and deploys the same image tagged with the semver tag.
+
+## Roll back
+
+One workflow run: **Actions → rollback → Run workflow → tag = `v1.1.0`** (or a
+SHA). From a shell on the server:
+
+```bash
+ops/deploy.sh v1.1.0 http://127.0.0.1                                  # redeploy a previous tag
+kubectl -n dv-renata-akhmetshina-4265 rollout undo deployment/dv-renata-akhmetshina-4265-app   # or undo the last rollout
+```
+
+## Operations
+
+| Task | Command |
+|---|---|
+| Health check | `ops/healthcheck.sh http://<ip>` |
+| Manual backup | `kubectl -n dv-renata-akhmetshina-4265 create job --from=cronjob/dv-renata-akhmetshina-4265-db-backup manual-backup-1` |
+| Restore latest backup | `ops/restore.sh latest` |
+| Rotate the app DB password | `ops/rotate-db-password.sh http://<ip>` |
+| Demo data | `ops/seed-data.sh http://<ip>` |
+
+### Troubleshooting: the app is down
+
+```bash
+ops/healthcheck.sh http://<ip>                                        # which check fails: healthz or readyz?
+kubectl -n dv-renata-akhmetshina-4265 get pods -o wide                 # CrashLoopBackOff? Pending? which node?
+kubectl -n dv-renata-akhmetshina-4265 describe pod <pod>               # events: image pull, probes, OOMKilled
+kubectl -n dv-renata-akhmetshina-4265 logs deploy/dv-renata-akhmetshina-4265-app --tail=50
+kubectl -n dv-renata-akhmetshina-4265 get externalsecret               # secrets synced from Secrets Manager?
+kubectl get nodes; kubectl top nodes                                   # node NotReady or full?
+ssh ubuntu@<ip> 'sudo journalctl -u k3s --since "10 min ago" | tail -50'
+ssh ubuntu@<ip> 'sudo ss -tlnp | grep -E ":80|:443|:6443"'             # is Traefik listening?
+curl -v http://<ip>/readyz                                             # 503 = DB or S3 not reachable
+```
+
+## Local development
+
+```bash
+cp .env.example .env
+docker compose up --build
+curl localhost:8000/readyz
 make venv && make test && make lint
 ```
 
-## Configuration (environment variables)
+## Cost and teardown
 
-Every setting is an environment variable. **Any secret can instead be read from
-a file**: set `NAME_FILE=/path/to/file` (this is how Kubernetes and Docker
-secrets are mounted).
+Learner Lab, us-east-1, on-demand (AWS Pricing Calculator: `<link>`):
+2 × t3.medium ≈ $60/month, NAT gateway ≈ $33/month + data, Elastic IP ≈
+$3.6/month, 2 × 30 GB gp3 ≈ $5/month, ECR/S3/Secrets Manager (6 secrets) ≈
+$3/month — **≈ $105/month**, ≈ $3.5/day. Teardown: `terraform destroy` (proof
+in the report), then `aws s3 rb s3://dv-renata-akhmetshina-4265-{tfstate,backups,files} --force` (the buckets are created by `ops/create-buckets.sh`, see ADR 0006).
 
-| Variable | Required | Example / default | Meaning |
-|---|---|---|---|
-| `SECRET_KEY` | **yes** | 48 random chars | App secret. The app refuses to start if it's missing or shorter than 32 characters. |
-| `DB_URL` | **yes** | `postgresql+psycopg://app_rw:${DB_PASSWORD}@db:5432/campus` | Database. Use `mysql+pymysql://...` for MySQL. |
-| `DB_PASSWORD` | if `DB_URL` has `${DB_PASSWORD}` | from your secret manager | Filled into `DB_URL` and URL-encoded by the app. |
-| `CLICKHOUSE_URL` | no | `clickhouse://analytics:PW@clickhouse:8123/campus` | Enables the ClickHouse events table. |
-| `STORAGE_BACKEND` | no | `local` · `s3` · `gcs` | Where attachments go. |
-| `BUCKET` | for s3/gcs | `ivanov-230103-files` | Bucket name (or a folder for `local`). |
-| `APP_NAME` | no | `campus-app` | Shown on the home page. |
-| `APP_OWNER` | no | `Ivanov Ivan (230103001)` | **Put your name and ID here.** Shown on `/` and `/info`. |
-| `APP_VERSION`, `GIT_SHA` | no | set by your CI | Shown on `/info`; useful to prove which release is running. |
-| `LOG_LEVEL`, `LOG_FORMAT` | no | `INFO`, `json` | Logging. Keep JSON in production. |
-| `PASSWORD_MIN_LENGTH` | no | `12` | Used by the password checker. |
+## Decisions
 
-Cloud credentials are **not** configured here. boto3 (AWS) and
-google-cloud-storage (GCP) use their default credential chains: an instance
-role or service account in the cloud, `AWS_ENDPOINT_URL` for local emulators.
-Never put access keys in the image, the repo or `.env` files you commit.
-
-## Endpoints
-
-| Method & path | What it does |
-|---|---|
-| `GET /` | HTML page with app name, owner, version and the host that served it |
-| `GET /info` | JSON: version, git sha, hostname, db engine, storage backend |
-| `GET /healthz` | Liveness: the process is up (no dependencies checked) |
-| `GET /readyz` | Readiness: database and storage reachable, else **503** |
-| `GET /metrics` | Prometheus: `http_requests_total`, `http_request_duration_seconds`, `items_total`, `db_up` |
-| `GET/POST /api/items` | List (with `limit`, `offset`) / create items |
-| `GET/PUT/DELETE /api/items/{id}` | Read / update / delete one item |
-| `POST/GET /api/items/{id}/attachment` | Upload / download a file (multipart field `file`, max 10 MB) |
-| `POST /api/admin/check-password` | `{"password": "..."}` → which policy rules pass |
-
-Interactive API docs: `http://localhost:8000/docs`.
-
-## What's in the repo
-
-```
-app/                 the service (FastAPI, SQLAlchemy, prometheus-client)
-app/sql/             EXAMPLE least-privilege roles for PostgreSQL / MySQL, ClickHouse DDL
-tests/               pytest suite (uses SQLite, no services needed)
-Dockerfile           multi-stage, non-root, with HEALTHCHECK
-compose.yaml         LOCAL development only
-deploy/local/        Prometheus + Grafana config for the local monitoring profile
-.github/workflows/   ci.yml: lint + tests only
-```
-
-## What is deliberately left for you
-
-The template stops at "runs on my laptop". Your project adds, depending on your
-course and variant:
-
-- **Infrastructure as code** (Terraform) for your cloud: AWS **or** GCP.
-- **Networking**: your own VPC, subnets and firewall rules; the database is
-  never reachable from the internet.
-- **Orchestration**: Kubernetes manifests or a Helm chart (Deployment,
-  Service, Ingress, probes using `/healthz` and `/readyz`, resource limits,
-  autoscaling), or the platform your variant requires.
-- **Database**: your own PostgreSQL / MySQL (and ClickHouse if your variant
-  has it) with separate roles (`admin`, `app_rw`, `app_ro`), a password policy
-  and backups. Start from `app/sql/`, then harden it.
-- **Secrets**: a cloud secret manager (AWS Secrets Manager / SSM Parameter
-  Store, or GCP Secret Manager), delivered to the app as env vars or files.
-- **CI/CD**: extend `ci.yml` with image build, security checks (secret scan,
-  image scan, dependency audit, password policy), push to a registry, deploy
-  and rollback.
-- **Monitoring and logging**: scrape `/metrics`, dashboards, alert rules,
-  central collection of the JSON logs.
-
-Keep the app code mostly as it is: you're graded on how you build, ship, secure
-and run it, not on new features.
+See [docs/adr](docs/adr/) and [docs/security-exceptions.md](docs/security-exceptions.md).
